@@ -1,6 +1,6 @@
 # PaperLineage
 
-> Trace a research paper's entire citation lineage, discover every GitHub implementation, and score each repo's runnability — all in one interactive graph. Ask questions about the literature via a streaming RAG-powered chat.
+> Trace a research paper's direct forward and backward citation neighborhood, discover likely GitHub implementations, and score each repo's runnability — all in one interactive graph. Ask questions about the literature via a streaming RAG-powered chat.
 
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/projects/jdk/21/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3-brightgreen?logo=spring)](https://spring.io/projects/spring-boot)
@@ -17,11 +17,11 @@
 Enter any arXiv ID or paper URL. PaperLineage:
 
 1. **Fetches** metadata from the arXiv API and parses the PDF for cited GitHub repos
-2. **Traces** forward and backward citations via Semantic Scholar
-3. **Discovers** GitHub implementations with a 3-strategy search (PDF link extraction → arXiv ID scan → title keywords)
+2. **Traces** direct forward and backward citations via Semantic Scholar
+3. **Discovers** likely GitHub implementations with a 3-strategy search (PDF link extraction → arXiv ID scan → title keywords)
 4. **Scores** each repo across 6 dimensions (CI, Docker, deps, recency, issue ratio, stars) → 0–100 runnability score
-5. **Embeds** paper sections + repo READMEs with Cohere and stores them in pgvector
-6. **Writes** a fully connected citation and implementation graph to Neo4j
+5. **Embeds** paper sections + repo descriptions with Cohere and stores them in pgvector
+6. **Writes** a one-hop citation and implementation graph to Neo4j
 7. **Renders** it all as an interactive D3.js force graph — click any node for details
 8. **Answers** questions about the literature via WebSocket streaming with a Groq LLM and hybrid RAG retrieval
 
@@ -32,7 +32,7 @@ Enter any arXiv ID or paper URL. PaperLineage:
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │  Frontend  (Vercel)                                                 │
-│  React 18 · TypeScript · Vite · D3.js force graph · Ubuntu font    │
+│  React 18 · TypeScript · Vite · D3.js force graph · DM Mono        │
 │  ┌──────────────┐  ┌────────────────────┐  ┌─────────────────────┐ │
 │  │  Left Panel  │  │   Center: D3 Graph │  │  Right: RAG Chat    │ │
 │  │  Paper/Repo  │  │   Force simulation │  │  WebSocket stream   │ │
@@ -100,9 +100,9 @@ Enter any arXiv ID or paper URL. PaperLineage:
 | Bundler | **Vite** | Sub-second HMR, optimised production builds |
 | Graph viz | **D3.js** (force simulation) | Full control over node/link physics, custom SVG rendering |
 | Styling | **Plain CSS** (custom design system) | Zero runtime cost, CSS variables, glass-morphism effects |
-| Font | **Ubuntu / Ubuntu Mono** | Humanist sans-serif; optimised for screen clarity |
+| Font | **DM Mono / Fraunces** | Compact technical UI with serif display headings |
 | Streaming | **WebSocket** | Token-by-token streaming from backend to chat panel |
-| Deploy | **Vercel** | Edge CDN, instant deploys from `main` |
+| Deploy | **Vercel** | Edge CDN, instant deploys from `master` |
 
 ### External APIs (all free tier)
 
@@ -113,7 +113,7 @@ Enter any arXiv ID or paper URL. PaperLineage:
 | GitHub Search API | Repository discovery by arXiv ID, title keywords, and PDF-extracted URLs |
 | Papers With Code | Task labels, method names, SOTA benchmark results |
 | HuggingFace Hub | Models citing the paper, pipeline tags, download counts |
-| Cohere Embed | Semantic embeddings for paper sections and repo READMEs |
+| Cohere Embed | Semantic embeddings for paper sections and repository descriptions |
 | Groq Chat | LLaMA 3.3 70B streaming completions for RAG chat |
 
 ---
@@ -146,7 +146,7 @@ POST /api/ingest?arxivId=1706.03762
           └────────────────────────────────────────────────────────────────────────┘
           │
 7. Cohere Embed       → abstract vector + methods vector → stored in pgvector
-   + repo READMEs embedded → cosine similarity with paper → fidelity score
+   + repository descriptions embedded for retrieval
           │
 8. RunnabilityScorer  → 6-signal composite score (0–100) per repo:
    ├─ CI badge present       (0–25 pts)
@@ -191,6 +191,7 @@ WebSocket message: { "message": "How does attention compare to RNNs?" }
 
 ### Interactive Citation Graph
 - D3.js force simulation with configurable charge, collision, and link distance
+- Direct references and citing papers are rendered around the ingested root paper
 - **Glass-morphism nodes** — radial SVG gradients with top-left shine ellipses
 - Node size scales with paper citation count / repo star count
 - Colour-coded: blue (paper) · green (Run it) · amber (Risky) · red (Don't bother)
@@ -217,7 +218,7 @@ WebSocket message: { "message": "How does attention compare to RNNs?" }
 - Source tags show which chunks grounded the answer
 
 ### Rankings Leaderboard
-- All ingested papers ranked by best runnability score
+- Papers ingested in the current browser session ranked by best runnability score
 - Score bar, CI/Docker/Deps dots, star count, commit age
 - Click to jump to graph view, share button copies `?p=arxivId` URL
 
@@ -291,7 +292,7 @@ paperlineage/
 
 All REST responses follow the generic wrapper:
 ```json
-{ "data": { ... }, "error": null, "meta": { "durationMs": 1240 } }
+{ "data": { ... }, "error": null, "meta": null }
 ```
 
 ---
@@ -301,15 +302,14 @@ All REST responses follow the generic wrapper:
 ### Prerequisites
 
 - Java 21+
+- Maven 3.9+
 - Node 18+
 - A free account on: Neo4j AuraDB · Supabase · Cohere · Groq · GitHub
 
 ### Backend
 
 ```bash
-# Copy and fill in your credentials
-cp src/main/resources/application.yml.example src/main/resources/application.yml
-
+# Set the credentials documented in the root .env.example in your shell
 export GROQ_API_KEY=...
 export COHERE_API_KEY=...
 export GITHUB_TOKEN=...
@@ -393,7 +393,7 @@ Papers rarely name their repo in a consistent way. Strategy 1 (PDF URL extractio
 | Service | Platform | Config |
 |---|---|---|
 | Backend | Render (Docker, free tier) | `render.yaml` — health check at `/api/health` |
-| Frontend | Vercel | Auto-deploy on `git push main`; `VITE_API_BASE_URL` env var |
+| Frontend | Vercel | Auto-deploy on `git push master`; `VITE_API_BASE_URL` env var |
 | Graph DB | Neo4j AuraDB Free | 200MB limit, no expiry |
 | Vector DB | Supabase Free | 500MB Postgres, pgvector extension |
 

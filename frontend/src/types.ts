@@ -42,6 +42,14 @@ export interface HfModelInfo {
   lastModified: string;
 }
 
+export interface CitationPaper {
+  paperId: string | null;
+  title: string | null;
+  authors: string[];
+  year: number | null;
+  citationCount: number | null;
+}
+
 export interface IngestionResult {
   arxivId: string;
   title: string;
@@ -49,6 +57,8 @@ export interface IngestionResult {
   authors: string[];
   forwardCitations: number;
   backwardCitations: number;
+  forwardCitationPapers?: CitationPaper[];
+  backwardCitationPapers?: CitationPaper[];
   repos: ScoredRepo[];
   pwcData: PwcData | null;
   hfModels: HfModelInfo[];
@@ -70,10 +80,12 @@ export interface GraphNode extends SimulationNodeDatum {
   url?: string;
   authors?: string[];
   isRoot?: boolean;
+  semanticScholarId?: string;
+  citationCount?: number;
 }
 
 export interface GraphLink extends SimulationLinkDatum<GraphNode> {
-  type: 'implements';
+  type: 'implements' | 'cites';
 }
 
 export interface RunGuideStep {

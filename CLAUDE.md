@@ -1,6 +1,6 @@
 # PaperLineage
 
-Research tool that traces academic paper citation lineage, maps GitHub implementations, and scores implementation fidelity — using Spring Boot, Neo4j, pgvector, and a single Claude API call only for chat.
+Research tool that traces a paper's direct citation neighborhood, maps likely GitHub implementations, and scores repository runnability using Spring Boot, Neo4j, pgvector, and a single Groq call per chat message.
 
 ## Hard constraints
 - Zero cost. All APIs free. No GPU. Deploys to Render free tier.
@@ -11,12 +11,12 @@ Research tool that traces academic paper citation lineage, maps GitHub implement
 
 ## Architecture
 Frontend  →  React 18 + Vite + TypeScript + D3.js  →  Vercel
-Backend   →  Spring Boot 3.3                        →  Railway
+Backend   →  Spring Boot 3.3                        →  Render
 Graph DB  →  Neo4j AuraDB free tier
 Vector DB →  pgvector on Supabase free tier
-Embed API →  HuggingFace Inference API (all-MiniLM-L6-v2, free)
+Embed API →  Cohere embed-english-light-v3.0 (384 dimensions)
 Chat LLM  →  Groq (llama-3.3-70b-versatile, free tier, only on user chat messages)
-Data APIs →  arXiv API, Semantic Scholar API, GitHub API (all free)
+Data APIs →  arXiv, Semantic Scholar, GitHub, Papers With Code, HuggingFace Hub
 
 ## Package structure
 com.paperlineage.ingestion   — IngestionService, CitationFetcher, RepoSearcher, FidelityScorer
@@ -34,31 +34,31 @@ POST /api/ingest?arxivId=... →
   2. PDFBox → parse abstract + methods section text
   3. Semantic Scholar → fetch forward + backward citations
   4. GitHub Search API → find repos implementing the paper
-  5. HuggingFace API → embed paper sections + repo READMEs
-  6. Cosine similarity → compute fidelity score per repo (no LLM)
+  5. Cohere → embed paper sections + repository descriptions
+  6. Explicit heuristics → compute runnability score per repo (no LLM)
   7. Neo4j → write (:Paper), (:Repo), (:Author) nodes with [:CITES], [:IMPLEMENTED_BY] edges
   8. pgvector → store embeddings
-  9. Cache result by arXiv ID — never re-ingest same paper
+  9. Cache result by arXiv ID for the process lifetime
 
 ### Chat (one LLM call)
 WebSocket message →
   1. pgvector similarity search → top-k relevant chunks
   2. Neo4j graph traversal → structurally related entities
   3. Merge + rank results → 800-word context window
-  4. Single Claude Haiku API call → stream answer back via WebSocket
+  4. Single Groq LLaMA API call → stream answer back via WebSocket
 
 ## Conventions
 - Java 21 records for all DTOs. No Lombok. No setters. Immutable only.
 - Wrap all API responses in: record ApiResponse<T>(T data, String error, Map<String,Object> meta)
 - @Cacheable on IngestionService.ingest() keyed by arXiv ID
 - All secrets via env vars only. application.yml uses ${VAR_NAME:} placeholders.
-- Tests: JUnit 5 + AssertJ. External APIs mocked with WireMock.
+- Tests: JUnit 5 + AssertJ. Keep unit tests deterministic; gate live integration tests on explicit environment variables.
 - Logging: SLF4J structured only. Zero System.out.
 
 ## Env vars required
-ANTHROPIC_API_KEY
+GROQ_API_KEY
+COHERE_API_KEY
 GITHUB_TOKEN
-HUGGINGFACE_API_KEY
 SEMANTIC_SCHOLAR_API_KEY
 NEO4J_URI
 NEO4J_USERNAME
@@ -66,23 +66,9 @@ NEO4J_PASSWORD
 SUPABASE_URL
 SUPABASE_SERVICE_KEY
 
-## Build phases — do ONE per Claude Code session, stop after each
-Phase 1:  Spring Boot skeleton + /health endpoint + Railway deploy config
-Phase 2:  arXiv API client + PDFBox parser — CLI test prints title + abstract
-Phase 3:  Semantic Scholar citation fetcher — CLI test prints forward + backward citations
-Phase 4:  GitHub repo searcher — CLI test prints top 5 repos for a paper
-Phase 5:  HuggingFace embedding client + pgvector storage — integration test embeds + retrieves
-Phase 6:  Neo4j writer — integration test creates Paper + Repo + Citation nodes
-Phase 7:  Full ingestion pipeline wired end-to-end — POST /api/ingest works
-Phase 8:  HybridQueryEngine — GET /api/query works
-Phase 9:  Claude chat service + WebSocket streaming
-Phase 10: React frontend — D3 force graph + sidebar + chat panel + Vercel deploy
-
-Commit and deploy after each phase before starting the next.
-
-## Session rules
-- Start every session with /caveman lite
-- Reference this file with @CLAUDE.md instead of re-explaining architecture
-- Use context7 for any Spring Boot, Neo4j, pgvector, or HuggingFace API questions
-- Run /compact before ending each session
-- One phase per session. Do not start phase N+1 until phase N is committed + deployed.
+## Current priorities
+1. Keep the documented setup, API routes, and deployment configuration synchronized.
+2. Return real forward/backward citation nodes to the frontend, not only counts.
+3. Make ingestion bounded, observable, and idempotent before expanding provider coverage.
+4. Ground repository analysis and run guides in fetched repository files before presenting them as authoritative.
+5. Require backend verification and frontend production builds in CI.

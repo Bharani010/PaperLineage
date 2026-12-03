@@ -51,7 +51,11 @@ public class Neo4jWriter {
                         sr.score().hasDeps(), sr.score().daysSinceCommit()))
                 .toList();
 
-        List<PaperNode> citationNodes = citations.backwardCitations().stream()
+        List<PaperNode> referencedPapers = citations.backwardCitations().stream()
+                .map(this::toCitationStub)
+                .toList();
+
+        List<PaperNode> citingPapers = citations.forwardCitations().stream()
                 .map(this::toCitationStub)
                 .toList();
 
@@ -64,13 +68,13 @@ public class Neo4jWriter {
                 pwcData.methods(),
                 hfModels.size(),
                 topHfModel,
-                authors, repoNodes, citationNodes
+                authors, repoNodes, referencedPapers, citingPapers
         );
 
         PaperNode saved = paperRepository.save(paper);
-        log.info("Saved paper {} authors={} repos={} citations={} tasks={} hfModels={}",
+        log.info("Saved paper {} authors={} repos={} references={} citedBy={} tasks={} hfModels={}",
                 metadata.arxivId(), authors.size(), repoNodes.size(),
-                citationNodes.size(), pwcData.tasks().size(), hfModels.size());
+                referencedPapers.size(), citingPapers.size(), pwcData.tasks().size(), hfModels.size());
         return saved;
     }
 

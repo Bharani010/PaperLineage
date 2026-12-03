@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ingestPaper } from './api';
 import { ChatPanel } from './components/ChatPanel';
 import { ForceGraph } from './components/ForceGraph';
@@ -14,6 +14,14 @@ function buildGraph(papers: IngestionResult[]): { nodes: GraphNode[]; links: Gra
   const nodes: GraphNode[] = [];
   const links: GraphLink[] = [];
   const seen = new Set<string>();
+  const seenLinks = new Set<string>();
+
+  const addLink = (source: string, target: string, type: GraphLink['type']) => {
+    const key = `${type}:${source}->${target}`;
+    if (seenLinks.has(key)) return;
+    seenLinks.add(key);
+    links.push({ source, target, type });
+  };
 
   papers.forEach((paper, idx) => {
     if (!seen.has(paper.arxivId)) {
@@ -47,7 +55,49 @@ function buildGraph(papers: IngestionResult[]): { nodes: GraphNode[]; links: Gra
           url: repo.url,
         });
       }
-      links.push({ source: paper.arxivId, target: repoId, type: 'implements' });
+      addLink(paper.arxivId, repoId, 'implements');
+    });
+
+    // References are papers cited by the ingested paper.
+    (paper.backwardCitationPapers ?? []).forEach((citation) => {
+      if (!citation.paperId) return;
+      const citationId = `s2:${citation.paperId}`;
+      if (!seen.has(citationId)) {
+        seen.add(citationId);
+        nodes.push({
+          id: citationId,
+          type: 'paper',
+          label: citation.title?.trim() || 'Untitled paper',
+          year: citation.year ?? undefined,
+          authors: citation.authors,
+          forwardCitations: citation.citationCount ?? undefined,
+          citationCount: citation.citationCount ?? undefined,
+          semanticScholarId: citation.paperId,
+          url: `https://www.semanticscholar.org/paper/${citation.paperId}`,
+        });
+      }
+      addLink(paper.arxivId, citationId, 'cites');
+    });
+
+    // Forward citations are papers that cite the ingested paper.
+    (paper.forwardCitationPapers ?? []).forEach((citation) => {
+      if (!citation.paperId) return;
+      const citationId = `s2:${citation.paperId}`;
+      if (!seen.has(citationId)) {
+        seen.add(citationId);
+        nodes.push({
+          id: citationId,
+          type: 'paper',
+          label: citation.title?.trim() || 'Untitled paper',
+          year: citation.year ?? undefined,
+          authors: citation.authors,
+          forwardCitations: citation.citationCount ?? undefined,
+          citationCount: citation.citationCount ?? undefined,
+          semanticScholarId: citation.paperId,
+          url: `https://www.semanticscholar.org/paper/${citation.paperId}`,
+        });
+      }
+      addLink(citationId, paper.arxivId, 'cites');
     });
   });
 
@@ -96,12 +146,15 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleShare = useCallback((arxivId: string) => {
+  const handleShare = useCallback(async (arxivId: string) => {
     const url = new URL(location.href);
     url.searchParams.set('p', arxivId);
-    navigator.clipboard.writeText(url.toString()).then(() => {
+    try {
+      await navigator.clipboard.writeText(url.toString());
       addToast('success', 'Link copied to clipboard');
-    });
+    } catch {
+      addToast('error', 'Clipboard access is unavailable in this browser context');
+    }
   }, [addToast]);
 
   const handleSelectFromLeaderboard = useCallback((arxivId: string) => {
@@ -109,7 +162,7 @@ export default function App() {
     setView('graph');
   }, []);
 
-  const { nodes, links } = buildGraph(papers);
+  const { nodes, links } = useMemo(() => buildGraph(papers), [papers]);
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? null;
 
   const handleNodeClick = useCallback((node: GraphNode) => {

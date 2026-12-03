@@ -27,8 +27,8 @@ function buildRows(papers: IngestionResult[]): LeaderboardRow[] {
 export function LeaderboardView({ papers, onSelectPaper, onShare }: Props) {
   if (papers.length === 0) {
     return (
-      <div className="lb-empty">
-        <div className="lb-empty-icon">📊</div>
+      <div className="lb-empty" role="status">
+        <div className="lb-empty-icon" aria-hidden="true">📊</div>
         <p>No papers ingested yet. Enter an arXiv ID above to get started.</p>
       </div>
     );
@@ -45,6 +45,7 @@ export function LeaderboardView({ papers, onSelectPaper, onShare }: Props) {
 
       <div className="lb-table-wrap">
         <table className="lb-table">
+          <caption className="sr-only">Papers ranked by their highest repository runnability score</caption>
           <thead>
             <tr>
               <th style={{ width: 36 }}>#</th>
@@ -90,11 +91,21 @@ function LeaderboardRow({ rank, paper, bestRepo, bestScore, onOpen, onShare }: R
   const color = scoreColor(bestScore);
 
   return (
-    <tr className="lb-row" onClick={onOpen}>
+    <tr
+      className="lb-row"
+      onClick={onOpen}
+    >
       <td className="lb-rank">{rank}</td>
 
       <td className="lb-paper-cell">
-        <div className="lb-paper-title">{paper.title}</div>
+        <button
+          type="button"
+          className="lb-paper-title lb-paper-title-button"
+          onClick={(event) => { event.stopPropagation(); onOpen(); }}
+          aria-label={`View ${paper.title} in the graph`}
+        >
+          {paper.title}
+        </button>
         <div className="lb-paper-meta">
           {paper.authors.slice(0, 3).join(', ')}
           {paper.authors.length > 3 && ' et al.'}
@@ -158,10 +169,10 @@ function LeaderboardRow({ rank, paper, bestRepo, bestScore, onOpen, onShare }: R
 
       <td>
         <div className="lb-actions" onClick={(e) => e.stopPropagation()}>
-          <button className="lb-btn lb-btn-open" onClick={onOpen} title="View in graph">
+          <button type="button" className="lb-btn lb-btn-open" onClick={onOpen} title="View in graph" aria-label={`View ${paper.title} in graph`}>
             ⬡
           </button>
-          <button className="lb-btn lb-btn-share" onClick={onShare} title="Copy shareable link">
+          <button type="button" className="lb-btn lb-btn-share" onClick={onShare} title="Copy shareable link" aria-label={`Copy link for ${paper.title}`}>
             ↗
           </button>
         </div>
@@ -175,6 +186,8 @@ function SignalDot({ ok, title }: { ok: boolean; title: string }) {
     <span
       className="lb-signal-dot"
       title={title}
+      role="img"
+      aria-label={`${title}: ${ok ? 'available' : 'not detected'}`}
       style={{ background: ok ? 'var(--emerald)' : 'var(--bg-hover)' }}
     />
   );

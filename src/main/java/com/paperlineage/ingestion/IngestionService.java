@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 
 @Service
 public class IngestionService {
@@ -31,6 +32,8 @@ public class IngestionService {
 
     // Virtual threads (Java 21) for I/O-heavy parallel work
     private final ExecutorService ioPool = Executors.newVirtualThreadPerTaskExecutor();
+    // Keep the fan-out below provider rate limits while avoiding one slow repo blocking all others.
+    private final Semaphore repoWorkLimit = new Semaphore(4);
 
     public IngestionService(ArxivClient arxivClient, PdfParser pdfParser,
                             CitationFetcher citationFetcher, RepoSearcher repoSearcher,
@@ -82,13 +85,12 @@ public class IngestionService {
         List<HfModelInfo>   hfModels  = hfFuture.join();
         List<RepoResult>    repos     = reposFuture.join();
 
-        // 7. Score repos + embed descriptions
-        List<Neo4jWriter.ScoredRepo> scoredRepos = repos.stream()
-                .map(repo -> {
-                    RunnabilityScore score = reproducibilityScorer.score(repo);
-                    embedAndStore("github:" + repo.fullName(), repoText(repo));
-                    return new Neo4jWriter.ScoredRepo(repo, score);
-                })
+        // 7. Score repos + embed descriptions with bounded concurrency.
+        List<CompletableFuture<Neo4jWriter.ScoredRepo>> repoWork = repos.stream()
+                .map(repo -> CompletableFuture.supplyAsync(() -> scoreAndEmbed(repo), ioPool))
+                .toList();
+        List<Neo4jWriter.ScoredRepo> scoredRepos = repoWork.stream()
+                .map(CompletableFuture::join)
                 .toList();
 
         // 8. Write to Neo4j
@@ -100,6 +102,7 @@ public class IngestionService {
         return new IngestionResult(
                 arxivId, meta.title(), meta.year(), meta.authors(),
                 citations.totalForward(), citations.totalBackward(),
+                citations.forwardCitations(), citations.backwardCitations(),
                 scoredRepos.stream()
                         .map(sr -> new IngestionResult.ScoredRepo(
                                 sr.repo().fullName(), sr.repo().url(), sr.repo().stars(),
@@ -121,6 +124,22 @@ public class IngestionService {
         } catch (Exception e) {
             log.warn("Embed/store failed source={}: {}", source, e.getMessage());
             return new float[0];
+        }
+    }
+
+    private Neo4jWriter.ScoredRepo scoreAndEmbed(RepoResult repo) {
+        boolean acquired = false;
+        try {
+            repoWorkLimit.acquire();
+            acquired = true;
+            RunnabilityScore score = reproducibilityScorer.score(repo);
+            embedAndStore("github:" + repo.fullName(), repoText(repo));
+            return new Neo4jWriter.ScoredRepo(repo, score);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while analyzing repository " + repo.fullName(), e);
+        } finally {
+            if (acquired) repoWorkLimit.release();
         }
     }
 

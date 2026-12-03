@@ -9,6 +9,8 @@ public record IngestionResult(
         List<String> authors,
         int forwardCitations,
         int backwardCitations,
+        List<CitationEntry> forwardCitationPapers,
+        List<CitationEntry> backwardCitationPapers,
         List<ScoredRepo> repos,
         PwcData pwcData,
         List<HfModelInfo> hfModels

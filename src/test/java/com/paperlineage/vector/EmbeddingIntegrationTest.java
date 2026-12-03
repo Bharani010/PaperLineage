@@ -12,7 +12,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@EnabledIfEnvironmentVariable(named = "HUGGINGFACE_API_KEY", matches = ".+")
+@EnabledIfEnvironmentVariable(named = "COHERE_API_KEY", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "SUPABASE_URL", matches = ".+")
 class EmbeddingIntegrationTest {
 

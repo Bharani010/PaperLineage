@@ -19,7 +19,8 @@ export function ChatPanel({ messages, status, onSend, onClear, onReconnect }: Pr
   const isStreaming = messages.some((m) => m.streaming);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bottomRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [messages]);
 
   const autoResize = () => {
@@ -49,29 +50,35 @@ export function ChatPanel({ messages, status, onSend, onClear, onReconnect }: Pr
   const statusLabel = status === 'waking' ? 'waking up…' : status;
 
   return (
-    <section className="right-panel">
+    <section className="right-panel" aria-label="Research chat">
       <div className="chat-header">
         <div className="chat-title">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" strokeWidth="2">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent2)" strokeWidth="2">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>
           Research Chat
-          <span className={`status-pill ${status}`}>
-            <span className="status-pill-dot" />
+          <span className={`status-pill ${status}`} role="status" aria-live="polite">
+            <span aria-hidden="true" className="status-pill-dot" />
             {statusLabel}
           </span>
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
           {(status === 'error' || status === 'waking') && (
-            <button className="reconnect-btn" onClick={onReconnect}>Reconnect</button>
+            <button type="button" className="reconnect-btn" onClick={onReconnect}>Reconnect</button>
           )}
           {messages.length > 0 && (
-            <button className="chat-clear-btn" onClick={onClear}>Clear</button>
+            <button type="button" className="chat-clear-btn" onClick={onClear} aria-label="Clear chat history">Clear</button>
           )}
         </div>
       </div>
 
-      <div className="chat-messages">
+      <div
+        className="chat-messages"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-busy={isStreaming}
+      >
         {messages.length === 0 ? (
           <div className="chat-empty">
             <div className="chat-empty-icon">✦</div>
@@ -94,16 +101,19 @@ export function ChatPanel({ messages, status, onSend, onClear, onReconnect }: Pr
           onChange={(e) => { setInput(e.target.value); autoResize(); }}
           onKeyDown={onKey}
           disabled={isStreaming}
+          aria-label="Ask a question about the ingested papers"
         />
         <button
+          type="button"
           ref={sendBtnRef}
           className="chat-send-btn"
           onClick={submit}
           onMouseMove={onSendMove}
           disabled={!input.trim() || isStreaming}
           title="Send (Enter)"
+          aria-label="Send message"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
             <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
           </svg>
         </button>
@@ -128,7 +138,7 @@ function Message({ msg }: { msg: ChatMessage }) {
         )}
       </div>
       {msg.role === 'assistant' && !msg.streaming && msg.sources && msg.sources.length > 0 && (
-        <div className="chat-sources">
+        <div className="chat-sources" aria-label="Sources used">
           {msg.sources.slice(0, 5).map((s) => (
             <span key={s} className="source-tag">{s.replace('arxiv:', '').replace('github:', '')}</span>
           ))}
@@ -140,10 +150,11 @@ function Message({ msg }: { msg: ChatMessage }) {
 
 function ThinkingDots() {
   return (
-    <span className="thinking-dots">
+    <span className="thinking-dots" role="status" aria-label="Generating response">
       {[0, 1, 2].map((i) => (
         <span
           key={i}
+          aria-hidden="true"
           style={{
             width: 6, height: 6, borderRadius: '50%',
             background: 'var(--accent2)',

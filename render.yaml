@@ -3,7 +3,7 @@ services:
     name: paperlineage
     env: docker
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     envVars:
       - key: GROQ_API_KEY
         sync: false

@@ -8,7 +8,7 @@ import java.util.Map;
 @RestController
 public class HealthController {
 
-    @GetMapping("/health")
+    @GetMapping({"/health", "/api/health"})
     public ApiResponse<Map<String, Object>> health() {
         return ApiResponse.ok(Map.of("status", "ok", "phase", 1));
     }

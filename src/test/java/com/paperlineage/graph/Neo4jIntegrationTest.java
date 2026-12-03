@@ -22,6 +22,7 @@ class Neo4jIntegrationTest {
 
     private static final String TEST_ARXIV_ID = "test:phase6:2301.00001";
     private static final String CITATION_ID   = "test:phase6:2301.00002";
+    private static final String CITING_ID     = "test:phase6:2301.00003";
 
     @Autowired
     private Neo4jWriter neo4jWriter;
@@ -33,6 +34,7 @@ class Neo4jIntegrationTest {
     void cleanup() {
         paperRepository.deleteById(TEST_ARXIV_ID);
         paperRepository.deleteById(CITATION_ID);
+        paperRepository.deleteById(CITING_ID);
     }
 
     @Test
@@ -48,11 +50,12 @@ class Neo4jIntegrationTest {
                 List.of()
         );
 
-        CitationEntry citation = new CitationEntry(CITATION_ID, "BERT", List.of("Devlin"), 2018, 50000);
+        CitationEntry reference = new CitationEntry(CITATION_ID, "BERT", List.of("Devlin"), 2018, 50000);
+        CitationEntry citingPaper = new CitationEntry(CITING_ID, "Follow-up", List.of("Researcher"), 2020, 25);
         CitationGraph citationGraph = new CitationGraph(
                 TEST_ARXIV_ID, metadata.title(),
-                List.of(citation), List.of(),
-                1, 0
+                List.of(citingPaper), List.of(reference),
+                1, 1
         );
 
         RepoResult repo = new RepoResult(
@@ -76,9 +79,13 @@ class Neo4jIntegrationTest {
         assertThat(saved.repos().get(0).fullName()).isEqualTo("huggingface/transformers");
         assertThat(saved.citations()).hasSize(1);
         assertThat(saved.citations().get(0).arxivId()).isEqualTo(CITATION_ID);
+        assertThat(saved.citedBy()).hasSize(1);
+        assertThat(saved.citedBy().get(0).arxivId()).isEqualTo(CITING_ID);
 
         Optional<PaperNode> loaded = paperRepository.findById(TEST_ARXIV_ID);
         assertThat(loaded).isPresent();
         assertThat(loaded.get().title()).isEqualTo("Attention Is All You Need");
+        assertThat(loaded.get().citations()).extracting(PaperNode::arxivId).contains(CITATION_ID);
+        assertThat(loaded.get().citedBy()).extracting(PaperNode::arxivId).contains(CITING_ID);
     }
 }

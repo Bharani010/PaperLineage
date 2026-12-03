@@ -10,7 +10,7 @@ interface Props {
 export function PaperSidebar({ selected, papers, onShare }: Props) {
   if (!selected) {
     return (
-      <aside className="left-panel">
+      <aside className="left-panel" aria-label="Selection details">
         <div className="panel-empty">
           <div className="panel-empty-icon">⬡</div>
           <h3>Select a node</h3>
@@ -30,28 +30,36 @@ export function PaperSidebar({ selected, papers, onShare }: Props) {
 
   const repo = papers.flatMap((p) => p.repos).find((r) => r.fullName === selected.id);
   const ownerPaper = papers.find((p) => p.repos.some((r) => r.fullName === selected.id));
-  return <RepoDetail node={selected} repo={repo ?? null} paperTitle={ownerPaper?.title ?? ''} />;
+  return <RepoDetail key={selected.id} node={selected} repo={repo ?? null} paperTitle={ownerPaper?.title ?? ''} />;
 }
 
 // ── Paper detail ──────────────────────────────────────────────
 
 function PaperDetail({ node, paper, onShare }: { node: GraphNode; paper: IngestionResult | null; onShare: (id: string) => void }) {
+  const isIngested = paper !== null;
+  const externalId = node.id.startsWith('s2:') ? node.id.slice(3) : node.id;
+  const paperUrl = isIngested
+    ? `https://arxiv.org/abs/${node.id}`
+    : node.url ?? `https://www.semanticscholar.org/paper/${encodeURIComponent(externalId)}`;
+
   return (
-    <aside className="left-panel">
+    <aside className="left-panel" aria-label="Paper details">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <span className="paper-tag">Paper</span>
-        <button className="share-btn" style={{ marginLeft: 'auto' }} onClick={() => onShare(node.id)} title="Copy shareable link">
-          ↗ Share
-        </button>
+        <span className="paper-tag">{isIngested ? 'Paper' : 'Citation'}</span>
+        {isIngested ? (
+          <button type="button" className="share-btn" style={{ marginLeft: 'auto' }} onClick={() => onShare(node.id)} title="Copy shareable link">
+            ↗ Share
+          </button>
+        ) : null}
       </div>
 
       <p className="paper-title-serif">{node.label}</p>
 
       <div className="meta-section">
         <div>
-          <div className="meta-label">arXiv</div>
+          <div className="meta-label">{isIngested ? 'arXiv' : 'Semantic Scholar'}</div>
           <div className="meta-value">
-            <a href={`https://arxiv.org/abs/${node.id}`} target="_blank" rel="noopener noreferrer">{node.id}</a>
+            <a href={paperUrl} target="_blank" rel="noopener noreferrer">{externalId}</a>
           </div>
         </div>
         {node.year ? (
@@ -157,6 +165,7 @@ function PwcSection({ pwc }: { pwc: PwcData }) {
           <div className="meta-label" style={{ marginBottom: 6 }}>Benchmarks</div>
           <div style={{ overflowX: 'auto' }}>
             <table className="benchmark-table">
+              <caption className="sr-only">Paper benchmark results</caption>
               <thead>
                 <tr>
                   <th>Dataset</th><th>Metric</th><th>Value</th><th></th>
@@ -263,7 +272,7 @@ function RepoDetail({ node, repo, paperTitle }: { node: GraphNode; repo: ScoredR
   }
 
   return (
-    <aside className="left-panel">
+    <aside className="left-panel" aria-label="Repository details">
       <span className="repo-tag">Repository</span>
       <p className="paper-title-serif">{node.label}</p>
 
@@ -320,12 +329,12 @@ function RepoDetail({ node, repo, paperTitle }: { node: GraphNode; repo: ScoredR
           </div>
 
           {!guide ? (
-            <button className="run-guide-btn" onClick={loadGuide} disabled={guideLoading}>
+            <button type="button" className="run-guide-btn" onClick={loadGuide} disabled={guideLoading} aria-busy={guideLoading}>
               {guideLoading ? '⏳ Generating guide…' : '▶ How to Run'}
             </button>
           ) : null}
           {guideError ? (
-            <p style={{ fontSize: 11, color: 'var(--red)', marginTop: 8 }}>{guideError}</p>
+            <p role="alert" style={{ fontSize: 11, color: 'var(--red)', marginTop: 8 }}>{guideError}</p>
           ) : null}
           {guide ? <RunGuidePanel guide={guide} /> : null}
         </>
@@ -342,7 +351,7 @@ function RunGuidePanel({ guide }: { guide: RunGuide }) {
     guide.difficulty === 'Hard' ? 'var(--red)' : 'var(--accent)';
 
   return (
-    <div className="run-guide-panel">
+    <div className="run-guide-panel" aria-label="Repository run guide">
       <div className="run-guide-header">
         <span style={{ fontWeight: 700, fontSize: 13 }}>How to Run</span>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

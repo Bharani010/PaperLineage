@@ -77,9 +77,12 @@ public class HybridQueryEngine {
         for (String id : arxivIds) {
             paperRepository.findById(id).ifPresent(paper -> {
                 nodes.add(paper);
-                // include direct citations (one hop)
+                // Include one-hop references and papers that cite this paper.
                 if (paper.citations() != null) {
                     nodes.addAll(paper.citations());
+                }
+                if (paper.citedBy() != null) {
+                    nodes.addAll(paper.citedBy());
                 }
             });
         }
